@@ -441,6 +441,19 @@ function AdminDashboard() {
                                   </button>
                               ))
                           )}
+                          <button
+                              onClick={() => {
+                                  setShowTemplateMenu(false);
+                                  navigate('/admin/templates');
+                              }}
+                              className="w-full text-left px-4 py-3 text-sm font-medium
+                                        bg-gray-50 dark:bg-slate-900/40
+                                        hover:bg-gray-100 dark:hover:bg-slate-700
+                                        text-lds-blue dark:text-blue-300 transition
+                                        border-t border-gray-200 dark:border-slate-700"
+                          >
+                              ⚙️ Manage templates…
+                          </button>
                       </div>
                   )}
               </div>
