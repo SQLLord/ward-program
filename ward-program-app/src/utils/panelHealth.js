@@ -37,6 +37,10 @@ const calcCover = (formData) => {
   }
 
   let used = 0;
+  // Blank space each block leaves after itself. The last block's gap falls
+  // below the content and takes no page space, so it's removed at the end
+  // (otherwise a cover whose image ends at 97% was flagged at 101%).
+  let trailingGap = 0;
   const layout = cover.layout ?? [];
 
   for (const block of layout) {
@@ -47,12 +51,14 @@ const calcCover = (formData) => {
       case 'date':
         if (cover.date || formData.date) {
           used += sizes.titleLineH + 0.20;       // ← sync: was +0.15, PDF uses +0.20
+          trailingGap = 0.20;
         }
         break;
 
       case 'image': {
         const imgHeightIn = resolveImgHeight(cover);
         used += imgHeightIn + 0.30;              // ← sync: was +0.15, PDF uses +0.30
+        trailingGap = 0.30;
         if (imgHeightIn / PANEL_HEIGHT_IN > 0.90 && layout.length > 1) {
           warnings.push('Image height leaves very little room for other cover blocks.');
         }
@@ -73,12 +79,14 @@ const calcCover = (formData) => {
         if (!quoteText && !attrText) {
           used += sizes.bodyLineH + 0.20;
         }
+        trailingGap = 0.20;
         break;
       }
 
 
       case 'welcome':
         used += sizes.headingLineH + 0.35 + 0.10; // ← sync: was +0.30, PDF uses +0.35+0.10
+        trailingGap = 0.25;                       // underline sits 0.10 below the text
         break;
 
       case 'custom': {
@@ -89,12 +97,15 @@ const calcCover = (formData) => {
         } else {
           used += sizes.bodyLineH + 0.20;                       // ← sync: was +0.20 ✅
         }
+        trailingGap = 0.20;
         break;
       }
 
       default: break;
     }
   }
+
+  used = Math.max(0, used - trailingGap);
 
   // Warning threshold for cover is 95%
   if (used / PANEL_HEIGHT_IN > 0.95) {
@@ -112,12 +123,13 @@ const calcLeadership = (formData, wardDefaults) => {
   const sizes = getResolvedSizes(ps);
   const warnings = [];
 
-  const BASE_ROW_H = 0.175;
+  // Mirrors PDFGenerator's drawTable and section spacing exactly. (The old
+  // values — 0.175" rows, body-height header, 0.12" gap — under-estimated
+  // this panel by ~12 points compared with the real PDF.)
+  const BASE_ROW_H = 0.20;
   const BASE_FONT_PT = 8;
   const scaledRowH = BASE_ROW_H * (sizes.bodyPt / BASE_FONT_PT);
-  const headerRowH = scaledRowH;
-  const sectionTitleLineH = sizes.titleLineH;
-
+  const headerRowH = scaledRowH * (sizes.headingPt / sizes.bodyPt);
 
   let used = 0;
 
@@ -128,8 +140,11 @@ const calcLeadership = (formData, wardDefaults) => {
     ? formData.leadership
     : (wardDefaults?.leadership ?? []);
 
+  // Space after the leadership table; only counts if a schedules table follows
+  let gapBeforeSchedules = 0;
+
   if (leaderRows.length > 0) {
-    used += sectionTitleLineH + 0.02;
+    used += sizes.headingLineH + 0.10;   // "Ward Leadership" title + gap to table
     used += headerRowH;
 
     // ── Account for cell wrapping at larger font sizes ──────────────────
@@ -147,7 +162,7 @@ const calcLeadership = (formData, wardDefaults) => {
         used += maxLines * scaledRowH;
     }
 
-    used += 0.12;
+    gapBeforeSchedules = 0.30;
   }
 
   // ── Schedules table ───────────────────────────────────────────────────
@@ -158,7 +173,8 @@ const calcLeadership = (formData, wardDefaults) => {
     : (wardDefaults?.schedules ?? []);
 
   if (schedRows.length > 0) {
-    used += sectionTitleLineH + 0.02;
+    used += gapBeforeSchedules;
+    used += sizes.headingLineH + 0.05;   // "Meeting Schedules" title + gap to table
     used += headerRowH;
 
     // PDF column widths: Org=2.1", Day=1.5", Time=1.4"
@@ -204,8 +220,10 @@ const calcMeetingOrder = (formData) => {
   const CONTENT_WIDTH = LEFT_PANEL_WIDTH - 0.6;
   let used = 0;
 
-  // Program title
-  used += sizes.titleLineH + 0.25;                // ✅ was + 0.60
+  // Program title — wraps in bold at the title size, same as PDFGenerator
+  const programTitle = formData.programName?.trim() || 'Sacrament Meeting Program';
+  const titleLines = Math.max(1, estimateLines(programTitle, (11 - 0.6) / 2 - 0.4, sizes.titlePt, 'bold'));
+  used += titleLines * sizes.titleLineH + 0.25;
 
   // 4 header fields
   used += 4 * (sizes.bodyLineH + 0.05);           // ✅ was + 0.10 each
@@ -215,7 +233,11 @@ const calcMeetingOrder = (formData) => {
 
   // Meeting items
   const items = formData.meetingOrder?.meetingItems ?? [];
+  // Blank custom text blocks at the very end only add space below everything
+  // else, so they don't push anything off the page; track and drop them.
+  let trailingBlankSpace = 0;
   for (const item of items) {
+    const usedBefore = used;
     switch (item.type) {
       case 'openingHymn':
       case 'sacramentHymn':
@@ -257,8 +279,11 @@ const calcMeetingOrder = (formData) => {
       case 'speaker': {
         used += sizes.headingLineH;            // ← ADD: "Speaker" heading
         used += sizes.bodyLineH + 0.05;        // name
-        const topicLines = estimateLines(item.topic ?? '', CONTENT_WIDTH, sizes.subPt);
-        used += Math.max(1, topicLines) * sizes.subLineH + 0.10; // topic
+        // Topic — the PDF only draws it when there is one, at halfWidth - 0.6
+        if (item.topic) {
+          const topicLines = estimateLines(item.topic, (11 - 0.6) / 2 - 0.6, sizes.subPt, 'italic');
+          used += topicLines * sizes.subLineH + 0.10;
+        }
         used += 0.05;                          // ← ADD: matches the extra yPos += 0.05
         break;
       }
@@ -313,7 +338,10 @@ const calcMeetingOrder = (formData) => {
 
       default: break;
     }
+    const isBlankCustom = item.type === 'customText' && !item.text?.trim();
+    trailingBlankSpace = isBlankCustom ? trailingBlankSpace + (used - usedBefore) : 0;
   }
+  used -= trailingBlankSpace;
 
   if (used / PANEL_HEIGHT_IN > 0.90) {
     warnings.push('Meeting order panel is getting full. Consider removing items or switching to Compact font size.');

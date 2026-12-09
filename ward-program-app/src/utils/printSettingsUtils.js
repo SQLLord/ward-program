@@ -1,4 +1,5 @@
 // src/utils/printSettingsUtils.js
+import { jsPDF } from 'jspdf';
 // ============================================================
 // Single source of truth for all print/font sizing math.
 // Used by: panelHealth.js, PDFGenerator.js, StepPreviewPanel,
@@ -94,9 +95,34 @@ export const charsPerLine = (panelWidthIn, bodyPt) => {
 };
 
 
-// ── Split text into estimated line count ──────────────────────────────────
-export const estimateLines = (text, panelWidthIn, bodyPt) => {
+// ── Line count for wrapped text ───────────────────────────────────────────
+// Measures with jsPDF's own splitTextToSize — the same call PDFGenerator uses —
+// so the count matches the printed PDF exactly. (The old characters-per-inch
+// guess overcounted: e.g. 29 estimated vs 22 real lines for one program's
+// announcements, flagging a panel at 104% that actually fit.)
+// jsPDF is already in the app bundle via PDFGenerator, so this adds no size.
+let measurePdf = null;
+const getMeasurePdf = () => {
+  if (!measurePdf) measurePdf = new jsPDF({ orientation: 'landscape', unit: 'in', format: 'letter' });
+  return measurePdf;
+};
+
+// fontStyle: 'normal' | 'italic' | 'bold' — match the PDF (italic has the
+// same character widths as normal in Helvetica; bold is wider).
+export const estimateLines = (text, panelWidthIn, bodyPt, fontStyle = 'normal') => {
   if (!text?.trim()) return 0;
+  try {
+    const pdf = getMeasurePdf();
+    pdf.setFont('helvetica', fontStyle);
+    pdf.setFontSize(bodyPt);
+    return pdf.splitTextToSize(String(text), panelWidthIn).length;
+  } catch {
+    return guessLines(text, panelWidthIn, bodyPt);
+  }
+};
+
+// ── Fallback: character-count guess (used only if jsPDF measuring fails) ──
+const guessLines = (text, panelWidthIn, bodyPt) => {
   const cpl = charsPerLine(panelWidthIn, bodyPt);
   const words = text.trim().split(/\s+/);
   let lines = 1;
