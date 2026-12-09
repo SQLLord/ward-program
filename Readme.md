@@ -126,14 +126,14 @@ Used to store ward cover images.
 2. Create a container named `ward-images` with **Private** access.
 3. Copy the **Connection string** from Security + networking → Access keys.
 
-### 5. Azure Communication Services
+### 5. Email (Resend)
 
-Used to send emails for announcement requests and Contact Us messages.
+Used to send emails for announcement requests and Contact Us messages. The API sends over SMTP with Nodemailer, so any SMTP provider works by changing the `SMTP_*` settings.
 
-1. Create a new **Azure Communication Services** resource.
-2. Go to **Email → Domains** and provision a free `azurecomm.net` subdomain or connect a custom domain.
-3. Copy the **Connection string** from Keys.
-4. Note your verified **sender email address**.
+1. Create a free account at **resend.com**.
+2. Go to **Domains**, add your domain, and add the DNS records Resend shows (DKIM, SPF/MX) at your DNS host (Cloudflare). Wait until it shows **Verified**.
+3. Go to **API Keys** and create a key with **Sending access** only. This is `SMTP_PASS`.
+4. Choose a sender address on the verified domain for `MAIL_FROM`.
 
 ### 6. App Service — API
 
@@ -259,8 +259,11 @@ Create `ward-program-api/.env` — this file is gitignored and never committed.
 | `DB_PASSWORD` | Local only | SQL password. Leave unset in Azure — Managed Identity is used instead |
 | `JWT_SECRET` | ✅ | Random string, minimum 32 characters. Generate with: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `AZURE_STORAGE_CONNECTION_STRING` | ✅ | Full connection string from Storage Account → Access keys |
-| `ACS_CONNECTION_STRING` | ✅ | Full connection string from ACS resource → Keys |
-| `ACS_SENDER_ADDRESS` | ✅ | Verified sender email address |
+| `SMTP_PASS` | Prod | Resend API key (`re_...`). Leave unset locally to log emails to the console instead of sending |
+| `MAIL_FROM` | ✅ | Sender, on the domain verified in Resend, e.g. `Odessa Ward <donotreply@odessaward.org>` |
+| `SMTP_HOST` | Optional | Defaults to `smtp.resend.com` |
+| `SMTP_PORT` | Optional | Defaults to `465` (TLS). Use `587` for STARTTLS |
+| `SMTP_USER` | Optional | Defaults to `resend` |
 | `ALLOWED_ORIGINS` | ✅ | Comma-separated list of allowed frontend origins for CORS |
 | `NODE_ENV` | ✅ | `development` locally, `production` in Azure |
 | `PORT` | Optional | Defaults to `3001` locally. Azure sets this automatically |
@@ -274,8 +277,8 @@ DB_USER=ward_api_user
 DB_PASSWORD=YourStrongPassword123!
 JWT_SECRET=your-64-character-random-hex-string-here
 AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...
-ACS_CONNECTION_STRING=endpoint=https://your-acs.communication.azure.com/;accesskey=...
-ACS_SENDER_ADDRESS=donotreply@yourdomain.azurecomm.net
+# SMTP_PASS=re_...   (leave unset locally to log emails instead of sending)
+MAIL_FROM=Odessa Ward <donotreply@odessaward.org>
 ALLOWED_ORIGINS=http://localhost:5173
 NODE_ENV=development
 ```
@@ -290,8 +293,8 @@ Set these in **Azure Portal → API App Service → Settings → Environment var
 | `DB_NAME` | Database name |
 | `JWT_SECRET` | Must match what was used to issue existing tokens — changing this invalidates all sessions |
 | `AZURE_STORAGE_CONNECTION_STRING` | Full connection string from Storage Account |
-| `ACS_CONNECTION_STRING` | Full connection string from ACS resource |
-| `ACS_SENDER_ADDRESS` | Verified sender email address |
+| `SMTP_PASS` | Resend API key (sending access only). Required in production |
+| `MAIL_FROM` | Sender on the Resend-verified domain, e.g. `Odessa Ward <donotreply@odessaward.org>` |
 | `ALLOWED_ORIGINS` | All frontend origins allowed to call the API (comma-separated) |
 | `NODE_ENV` | `production` |
 | `WEBSITE_NODE_DEFAULT_VERSION` | `~24` |
@@ -440,7 +443,7 @@ ward-program/
 │   │   ├── users.js                        # User management
 │   │   └── ward.js                         # Ward settings, leadership, schedules
 │   ├── services/
-│   │   └── emailService.js                 # Sends emails via Azure Communication Services
+│   │   └── emailService.js                 # Sends emails via SMTP (Nodemailer + Resend)
 │   ├── utils/
 │   │   └── blob.js                         # Azure Blob Storage helpers
 │   ├── db.js                               # SQL connection pool (Managed Identity in prod)
@@ -501,7 +504,7 @@ ward-program/
 | DB Auth (production) | Azure Managed Identity (no passwords stored) |
 | DB Auth (local dev) | SQL username + password |
 | Image Storage | Azure Blob Storage |
-| Email | Azure Communication Services |
+| Email | Resend (SMTP via Nodemailer) |
 | Hosting | Azure App Service (Linux, Node.js, shared B1 plan) |
 | Deployment | VS Code Azure App Service extension |
 
