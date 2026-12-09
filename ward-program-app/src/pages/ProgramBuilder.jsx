@@ -171,6 +171,11 @@ function ProgramBuilder() {
             <SaveAsTemplateModal
                 formData={formData}
                 onClose={() => setShowTemplateModal(false)}
+                canPublish={!!health?.allClear}
+                onPublish={handlePublish}
+                onSaveDraft={handleSaveDraft}
+                onSaveAndRepublish={handleSaveAndRepublish}
+                onExit={handleDiscardAndExit}
             />
         )}
 

@@ -209,6 +209,8 @@ export function useProgramForm(id) {
                     leadershipMode:       t.leadershipMode        ?? 'default',
                     schedulesMode:        t.schedulesMode          ?? 'default',
                     schedulesPublic:      t.schedulesPublic        !== false,
+                    // Remember the template so "Save as Template" can offer to update it
+                    sourceTemplateId:     result.id,
                     // New program fields — always fresh
                     date:         new Date().toISOString().slice(0, 10),
                     status:       'draft',

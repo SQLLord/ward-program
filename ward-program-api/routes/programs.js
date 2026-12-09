@@ -378,6 +378,38 @@ router.get('/ward-defaults', verifyToken, async (req, res) => {
   }
 });
 
+// ── Source template helpers ───────────────────────────────────────────────────
+// Which template a program was started from (used by "Save as Template").
+// Non-critical: if the migration add_programs_source_template_id.sql has not
+// been run yet, these log a warning and the main request still succeeds.
+async function getSourceTemplateId(pool, programId) {
+  try {
+    const r = await pool.request()
+      .input('programId', sql.Int, programId)
+      .execute('dbo.usp_GetProgramSourceTemplate');
+    return r.recordset[0]?.template_id ?? null;
+  } catch (err) {
+    console.warn('[Programs] Could not read source template (migration not run?):', err.message);
+    return null;
+  }
+}
+
+async function setSourceTemplateId(pool, programId, templateId) {
+  const id = parseInt(templateId);
+  if (isNaN(id)) return null;
+  try {
+    await pool.request()
+      .input('programId',  sql.Int, programId)
+      .input('templateId', sql.Int, id)
+      .execute('dbo.usp_SetProgramSourceTemplate');
+    // Read back: the proc stores NULL if the template no longer exists
+    return await getSourceTemplateId(pool, programId);
+  } catch (err) {
+    console.warn('[Programs] Could not save source template (migration not run?):', err.message);
+    return null;
+  }
+}
+
 // ── GET /api/programs/:id ─────────────────────────────────────────────────────
 // Fix 6: Use optionalAuth — filter out non-published programs for public users
 router.get('/:id', optionalAuth, async (req, res) => {
@@ -395,6 +427,11 @@ router.get('/:id', optionalAuth, async (req, res) => {
     // ── Fix 6: Non-authenticated users can only see published programs ────────
     if (!req.user && program.status !== 'published') {
       return res.status(404).json({ error: 'Program not found.' });
+    }
+
+    // Only signed-in users need the template link (builder "Save as Template")
+    if (req.user) {
+      program.sourceTemplateId = await getSourceTemplateId(getPool(), programId);
     }
 
     return res.json(program);
@@ -466,10 +503,15 @@ router.post('/', verifyToken, async (req, res) => {
 
     const newId = r.recordset[0].id;
 
-    
+    // Remember the template this program was started from, if any
+    const sourceTemplateId = body.sourceTemplateId != null
+      ? await setSourceTemplateId(pool, newId, body.sourceTemplateId)
+      : null;
+
     const program = assembleProgram(
       (await pool.request().input('id', sql.Int, newId).execute('dbo.usp_GetFullProgram')).recordsets
     );
+    program.sourceTemplateId = sourceTemplateId;
     return res.status(201).json(program);
   } catch (err) {
     console.error('[Programs] POST / error:', err);
@@ -723,9 +765,17 @@ router.post('/:id/duplicate', verifyToken, requireRole('bishopric', 'editor'), a
       .execute('dbo.usp_DuplicateProgram');
 
     const newId = r.recordset[0].id;
+
+    // A copy keeps the original's template link
+    const originalTemplateId = await getSourceTemplateId(getPool(), programId);
+    const sourceTemplateId = originalTemplateId != null
+      ? await setSourceTemplateId(getPool(), newId, originalTemplateId)
+      : null;
+
     const program = assembleProgram(
       (await getPool().request().input('id', sql.Int, newId).execute('dbo.usp_GetFullProgram')).recordsets
     );
+    program.sourceTemplateId = sourceTemplateId;
     return res.status(201).json(program);
   } catch (err) {
     console.error('[Programs] POST /:id/duplicate error:', err);
