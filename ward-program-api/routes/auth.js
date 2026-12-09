@@ -88,7 +88,9 @@ router.post('/login', async (req, res) => {
       role: user.role,
     };
 
+    // Algorithm must match the algorithms list in middleware/auth.js and optionalAuth.js
     const token = jwt.sign(tokenPayload, process.env.JWT_SECRET, {
+      algorithm: 'HS256',
       expiresIn: jwtExpiry,
     });
 
