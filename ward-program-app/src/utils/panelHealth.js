@@ -11,7 +11,9 @@ import { resolveImgHeight } from './coverImageUtils';
 
 // ── Status thresholds ────────────────────────────────────────────────────
 const getStatus = (pct, isCover = false) => {
-  if (pct > 500) return 'overflow';               // 🔴 hard block
+  // Estimates match real PDF output closely: a panel at 114% lost about the
+  // last 14% of its content. Anything over 100% gets cut off, so block it.
+  if (pct > 100) return 'overflow';               // 🔴 hard block
   if (pct >= (isCover ? 95 : 90)) return 'warning'; // 🟡 caution
   return 'ok';                                     // 🟢 good
 };

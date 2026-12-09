@@ -71,6 +71,17 @@ export default function SaveAsTemplateModal({
     // Close the dialog, then run the builder action (it may open its own prompts)
     const closeThen = (action) => () => { onClose(); action?.(); };
 
+    // Saving still works when panels overflow, but the template would pass the
+    // problem on to every program made from it, so say so up front.
+    const overflowWarning = !canPublish && (
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800
+                        rounded-lg p-3 mb-4 text-sm text-red-700 dark:text-red-300">
+            ⚠️ One or more panels in this program overflow the page. The template will
+            include everything, so new programs made from it will overflow too.
+            Consider fixing the overflow first.
+        </div>
+    );
+
     // ── If this program was started from a template, look it up ──────────────
     // Falls back to the normal "name" step if it was deleted or can't be loaded.
     useEffect(() => {
@@ -259,6 +270,8 @@ export default function SaveAsTemplateModal({
                             </p>
                         </div>
 
+                        {overflowWarning}
+
                         <div className="flex flex-col gap-2">
                             <button onClick={updateSource} className="btn-primary w-full">
                                 🔄 Update "{source.name}"
@@ -294,6 +307,8 @@ export default function SaveAsTemplateModal({
                                 Hymn numbers, speaker names, and announcements will not.
                             </p>
                         </div>
+
+                        {mode === MODE_NAME && overflowWarning}
 
                         <label className="label font-semibold">Template Name</label>
                         <input
