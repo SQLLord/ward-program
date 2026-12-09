@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
     //    modern syntax in packages like @dnd-kit ──────────────────────────────
     optimizeDeps: {
       rolldownOptions: {
-        output: {
+        transform: {
           target: 'esnext',
         },
       },
